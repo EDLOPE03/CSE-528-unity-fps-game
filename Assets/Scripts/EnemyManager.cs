@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 public class EnemyManager : MonoBehaviour
@@ -13,6 +14,12 @@ public class EnemyManager : MonoBehaviour
     [SerializeField] private int enemiesPerWave = 6;
     [SerializeField] private int totalWaves = 2;
 
+    [Header("Spawn Safety")]
+    [SerializeField] private Collider mapBounds;
+    [SerializeField] private bool useNavMeshForSpawns = true;
+    [SerializeField] private float navMeshSampleRadius = 6f;
+    [SerializeField] private int maxSpawnAttemptsPerEnemy = 8;
+
     private int enemiesRemaining;
     private int currentWave = 0;
 
@@ -23,6 +30,12 @@ public class EnemyManager : MonoBehaviour
 
         if (totalWaves < 1)
             totalWaves = 1;
+
+        if (maxSpawnAttemptsPerEnemy < 1)
+            maxSpawnAttemptsPerEnemy = 1;
+
+        if (navMeshSampleRadius < 0.5f)
+            navMeshSampleRadius = 0.5f;
 
         if (spawnPoints == null || spawnPoints.Length == 0)
         {
@@ -48,17 +61,18 @@ public class EnemyManager : MonoBehaviour
                 continue;
             }
 
-            Transform spawnPoint = spawnPoints[Random.Range(0, spawnPoints.Length)];
-            if (spawnPoint == null)
+            Vector3 spawnPosition;
+            Quaternion spawnRotation;
+            if (!TryGetSafeSpawnTransform(out spawnPosition, out spawnRotation))
             {
-                Debug.LogWarning("A spawn point entry is null.");
+                Debug.LogWarning("Could not find a safe spawn position for enemy.");
                 continue;
             }
 
             GameObject spawnedEnemy = Instantiate(
                 enemyToSpawn,
-                spawnPoint.position,
-                spawnPoint.rotation
+                spawnPosition,
+                spawnRotation
             );
 
             EnemyHealth enemyHealth = spawnedEnemy.GetComponent<EnemyHealth>();
@@ -82,6 +96,46 @@ public class EnemyManager : MonoBehaviour
     {
         GameObject[] enemyOptions = { enemyPrefab1, enemyPrefab2, enemyPrefab3 };
         return enemyOptions[Random.Range(0, enemyOptions.Length)];
+    }
+
+    private bool TryGetSafeSpawnTransform(out Vector3 spawnPosition, out Quaternion spawnRotation)
+    {
+        spawnPosition = Vector3.zero;
+        spawnRotation = Quaternion.identity;
+
+        for (int attempt = 0; attempt < maxSpawnAttemptsPerEnemy; attempt++)
+        {
+            Transform spawnPoint = spawnPoints[Random.Range(0, spawnPoints.Length)];
+            if (spawnPoint == null)
+            {
+                continue;
+            }
+
+            Vector3 candidatePosition = spawnPoint.position;
+            Quaternion candidateRotation = spawnPoint.rotation;
+
+            if (useNavMeshForSpawns)
+            {
+                NavMeshHit navHit;
+                if (!NavMesh.SamplePosition(candidatePosition, out navHit, navMeshSampleRadius, NavMesh.AllAreas))
+                {
+                    continue;
+                }
+
+                candidatePosition = navHit.position;
+            }
+
+            if (mapBounds != null && !mapBounds.bounds.Contains(candidatePosition))
+            {
+                continue;
+            }
+
+            spawnPosition = candidatePosition;
+            spawnRotation = candidateRotation;
+            return true;
+        }
+
+        return false;
     }
 
     public void EnemyDefeated()
