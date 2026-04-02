@@ -9,6 +9,12 @@ public class RayShooter : MonoBehaviour
     [SerializeField] private int weaponDamage = 25;
     [SerializeField] private float rayDistance = 100f;
     [SerializeField] private bool showHitMarker = true;
+    [Header("Shot Visual")]
+    [SerializeField] private Transform muzzleOverride;
+    [SerializeField] private GameObject shotVisualPrefab;
+    [SerializeField] private float shotVisualSpeed = 55f;
+    [SerializeField] private float shotVisualLifetime = 0.12f;
+    [SerializeField] private float shotVisualSize = 0.08f;
 
     private bool IsLevelScene => SceneManager.GetActiveScene().name == "Level1";
 
@@ -59,6 +65,14 @@ public class RayShooter : MonoBehaviour
     {
         Ray ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         RaycastHit hit;
+        Vector3 shotDirection = ray.direction;
+
+        if (Physics.Raycast(ray, out hit, rayDistance))
+        {
+            shotDirection = (hit.point - GetShotStartPosition()).normalized;
+        }
+
+        SpawnShotVisual(shotDirection);
 
         if (Physics.Raycast(ray, out hit, rayDistance))
         {
@@ -82,6 +96,64 @@ public class RayShooter : MonoBehaviour
             {
                 StartCoroutine(SphereIndicator(hit.point));
             }
+        }
+    }
+
+    private void SpawnShotVisual(Vector3 direction)
+    {
+        if (direction.sqrMagnitude <= 0.001f)
+        {
+            direction = transform.forward;
+        }
+
+        GameObject visual;
+        if (shotVisualPrefab != null)
+        {
+            visual = Instantiate(shotVisualPrefab);
+        }
+        else
+        {
+            visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Collider visualCollider = visual.GetComponent<Collider>();
+            if (visualCollider != null)
+            {
+                Destroy(visualCollider);
+            }
+        }
+
+        visual.transform.position = GetShotStartPosition();
+        visual.transform.localScale = Vector3.one * shotVisualSize;
+        StartCoroutine(MoveShotVisual(visual, direction.normalized));
+    }
+
+    private Vector3 GetShotStartPosition()
+    {
+        if (muzzleOverride != null)
+        {
+            return muzzleOverride.position;
+        }
+
+        return _camera.transform.position + _camera.transform.forward * 0.4f;
+    }
+
+    private IEnumerator MoveShotVisual(GameObject visual, Vector3 direction)
+    {
+        if (visual == null)
+        {
+            yield break;
+        }
+
+        float elapsed = 0f;
+        while (elapsed < shotVisualLifetime && visual != null)
+        {
+            visual.transform.position += direction * shotVisualSpeed * Time.deltaTime;
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        if (visual != null)
+        {
+            Destroy(visual);
         }
     }
 
