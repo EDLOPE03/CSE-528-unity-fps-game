@@ -19,6 +19,7 @@ public class EnemyManager : MonoBehaviour
     [SerializeField] private bool useNavMeshForSpawns = true;
     [SerializeField] private float navMeshSampleRadius = 6f;
     [SerializeField] private int maxSpawnAttemptsPerEnemy = 8;
+    [SerializeField] private bool allowFallbackToSpawnPoint = true;
 
     private int enemiesRemaining;
     private int currentWave = 0;
@@ -65,8 +66,11 @@ public class EnemyManager : MonoBehaviour
             Quaternion spawnRotation;
             if (!TryGetSafeSpawnTransform(out spawnPosition, out spawnRotation))
             {
-                Debug.LogWarning("Could not find a safe spawn position for enemy.");
-                continue;
+                if (!allowFallbackToSpawnPoint || !TryGetFallbackSpawnTransform(out spawnPosition, out spawnRotation))
+                {
+                    Debug.LogWarning("Could not find a safe spawn position for enemy.");
+                    continue;
+                }
             }
 
             GameObject spawnedEnemy = Instantiate(
@@ -132,6 +136,34 @@ public class EnemyManager : MonoBehaviour
 
             spawnPosition = candidatePosition;
             spawnRotation = candidateRotation;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryGetFallbackSpawnTransform(out Vector3 spawnPosition, out Quaternion spawnRotation)
+    {
+        spawnPosition = Vector3.zero;
+        spawnRotation = Quaternion.identity;
+
+        for (int attempt = 0; attempt < spawnPoints.Length; attempt++)
+        {
+            Transform spawnPoint = spawnPoints[Random.Range(0, spawnPoints.Length)];
+            if (spawnPoint == null)
+            {
+                continue;
+            }
+
+            Vector3 candidatePosition = spawnPoint.position;
+            if (mapBounds != null)
+            {
+                candidatePosition = mapBounds.ClosestPoint(candidatePosition);
+            }
+
+            spawnPosition = candidatePosition;
+            spawnRotation = spawnPoint.rotation;
+            Debug.LogWarning("Using fallback spawn position because safe spawn checks failed.");
             return true;
         }
 
